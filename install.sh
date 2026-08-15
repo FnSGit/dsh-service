@@ -22,16 +22,6 @@
 
 set -euo pipefail
 
-# Resolve this script's directory even under curl|bash, where the script
-# body is the only thing that exists; the plist is generated inline below.
-if [[ "${BASH_SOURCE[0]:-}" == "$0" ]]; then
-  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-else
-  # Piped body: ${BASH_SOURCE[0]} is empty/unreliable; work from $PWD.
-  script_dir="$PWD"
-fi
-repo_root_default="$HOME"  # only used as a fallback, not a real repo
-
 mode="npm"
 repo_root=""
 port="3080"
