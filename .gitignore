@@ -1,0 +1,3 @@
+# keep macOS-agnostic artifacts out; the scripts must run on a clean checkout
+.DS_Store
+*.swp
