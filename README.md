@@ -78,10 +78,18 @@ and inlined into the deployed plist (file mode `600`, owner-only). Re-run
 ./status.sh                                   # state + http probe + recent logs
 ./logs.sh                                      # tail -F stdout/stderr
 ./logs.sh --out --lines 50                     # last 50 stdout lines, then exit
-launchctl kickstart -k gui/$UID/ai.deepseek.harness.web   # restart in place
+./start.sh                                     # load + run the agent (idempotent)
+./stop.sh                                      # stop + unload, keep the plist
+./restart.sh                                   # hot restart in place (kickstart -k)
 ./uninstall.sh                                 # stop + remove plist
 ./uninstall.sh --purge                         # also drop logs + ~/.dsh
 ```
+
+`stop.sh` unloads the job with `launchctl bootout` (not `kill`): the plist's
+`KeepAlive` re-launches on a non-zero exit, so a plain SIGTERM can get
+restarted by launchd. Unloading is the reliable stop; `start.sh` loads it
+again. `restart.sh` is just `kickstart -k` when already loaded, or loads
+fresh otherwise.
 
 ## Upgrading
 
@@ -89,17 +97,18 @@ npm mode:
 
 ```sh
 npm update -g @deepseek-ai/dsh
-launchctl kickstart -k gui/$UID/ai.deepseek.harness.web
+./restart.sh
 ```
 
 source mode, after pulling new code:
 
 ```sh
 cd deepseek-harness && pnpm run build:lib:host && pnpm run build:web
-launchctl kickstart -k gui/$UID/ai.deepseek.harness.web
+./restart.sh   # from the dsh-service dir; = launchctl kickstart -k gui/$UID/ai.deepseek.harness.web
 ```
 
-`kickstart -k` kills the running instance so launchd re-execs the new build.
+`restart.sh` runs `launchctl kickstart -k`, which kills the running instance
+so launchd re-execs the new build.
 
 ## Generated plist
 
