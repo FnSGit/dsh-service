@@ -23,11 +23,12 @@ description: 更新并部署 DeepSeek Harness web 服务（source 模式）到 m
 直接执行封装脚本（流程已固化，无需记忆命令）：
 
 ```sh
-./scripts/update.sh
+# 在项目根执行；脚本位于 skill 目录，靠 BASH_SOURCE 自动定位项目根的 install.sh
+.pi/skills/dsh-deploy/scripts/update.sh
 # 或指定源码路径
-./scripts/update.sh --repo-root /path/to/deepseek-harness
+.pi/skills/dsh-deploy/scripts/update.sh --repo-root /path/to/deepseek-harness
 # 或用环境变量
-DSH_REPO_ROOT=/path ./scripts/update.sh
+DSH_REPO_ROOT=/path .pi/skills/dsh-deploy/scripts/update.sh
 ```
 
 ## 脚本做了什么
@@ -70,6 +71,9 @@ DSH_REPO_ROOT=/path ./scripts/update.sh
 ## 相关脚本
 
 - `install.sh` —— 首次部署 / 手动切换（npm↔source）/ 轮换密钥
+- `start.sh` —— 加载并启动 agent（幂等）
+- `stop.sh` —— 停止并卸载 job（保留 plist，`launchctl bootout`）
+- `restart.sh` —— 热重启（`launchctl kickstart -k`）
 - `status.sh` —— 服务状态 + HTTP 探活 + 近期日志
 - `logs.sh` —— `tail -F` stdout/stderr
 - `uninstall.sh` —— 停止并移除 plist（`--purge` 同时删日志与 `~/.dsh`）
@@ -81,7 +85,7 @@ DSH_REPO_ROOT=/path ./scripts/update.sh
 ```sh
 /skill:dsh-deploy          # 在 pi 中触发
 # 或
-./scripts/update.sh        # 直接执行
+.pi/skills/dsh-deploy/scripts/update.sh   # 直接执行（脚本在 skill 目录）
 ```
 
 等价于手动：
