@@ -53,12 +53,16 @@ DSH_DEPLOY_BRANCH=main .agents/skills/dsh-deploy/scripts/update.sh   # 临时换
 4. **build** —— `build:native-system` + `build:lib`（host **和** client 两个 face）+ `build:web`
    （输出存日志，失败才回显）。只跑 `build:lib:host` 会留下陈旧的 `packages/client/*/lib`
    ——`build:web` 的 vite 构建读的就是这些产物，不重建会因 shell 打包 react 而失败。
-5. **部署/重启**（智能判断）：
+5. **安装 dsh 命令** —— 把构建产物装成 `$DSH_CLI_BIN_DIR/dsh`（默认 `~/bin/dsh`）的 sh
+   启动器：固定 node 绝对路径 + 源码 `apps/cli/lib/bin.js`，因此不依赖调用方 PATH 里的
+   node 版本。`~/bin` 在 `.zshrc` 中排在 nvm 之前，会覆盖 `npm i -g @deepseek-ai/dsh` 装的
+   旧版（本机实测旧版 0.1.0-rc.6，源码 0.3.0-rc.4）。`DSH_SKIP_CLI=1` 跳过。
+6. **部署/重启**（智能判断）：
    - source 模式 **且** label 已加载 → `launchctl kickstart -k` 热重启
    - 其他情况（npm 模式 / 未部署 / label 未加载）→ `install.sh --mode source` 重新注册
    - 端口 / host / `DSH_HOME` / `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` 从现有 plist 继承；
      活动 plist 缺失时回落到同目录的 `<label>.plist.disabled`
-6. **验证** —— 轮询直到响应；再从 `out.log` 本次重启**新写入**的行里取启动 token，
+7. **验证** —— 轮询直到响应；再从 `out.log` 本次重启**新写入**的行里取启动 token，
    带 cookie jar 跟随 303 验证页面真的能打开，成功则打印登录链接
 
 ## 参数
@@ -68,7 +72,14 @@ DSH_DEPLOY_BRANCH=main .agents/skills/dsh-deploy/scripts/update.sh   # 临时换
 | `--repo-root DIR` | `~/IDE/ai-agent/deepseek-harness` | deepseek-harness 源码 checkout |
 | `--label LABEL` | `ai.deepseek.harness.web` | launchd label |
 
-环境变量：`DSH_REPO_ROOT`（同 `--repo-root`）、`DSH_DEPLOY_BRANCH`（部署分支，默认 `blunt/release`）。
+环境变量：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `DSH_REPO_ROOT` | `~/IDE/ai-agent/deepseek-harness` | 同 `--repo-root` |
+| `DSH_DEPLOY_BRANCH` | `blunt/release` | 部署分支，闸门 1 校验 |
+| `DSH_CLI_BIN_DIR` | `~/bin` | `dsh` 命令安装目录（须在 PATH 中先于 nvm 的 bin） |
+| `DSH_SKIP_CLI` | 未设 | 设为 `1` 跳过 `dsh` 命令安装 |
 
 ## 前置条件
 
@@ -80,6 +91,10 @@ DSH_DEPLOY_BRANCH=main .agents/skills/dsh-deploy/scripts/update.sh   # 临时换
 
 - **web 的 `/` 返回 401 是正常的**：`host-authentication-token` 拒绝匿名请求，带启动 token
   才 303 → 200。脚本已按此判定，不把 401 当失败。
+- **启动 URL 约 47s 才落盘**：由 web-app 的 `announceReady` 在完整 Loader 树结算后打印，
+  脚本等待 90s。别把"没有 token"当成部署失败。
+- **`install.sh --mode npm` 拒绝 source 启动器**：`~/bin/dsh` 是 sh 脚本，npm 模式会用
+  `node` 执行 `ProgramArguments` 里的 dsh，拿 shell 脚本当 JS 跑会静默起不来，故显式 exit 64。
 - **启动 token 每次重启都变**，只有 `~/Library/Logs/dsh-web/out.log` 里有；`out.log` 跨重启
   累积，脚本只认本次重启后新增的行。
 - **API key 有两条来源**，页面写入的 `~/.dsh/.credentials.yaml` 优先级高于 plist 的
@@ -102,7 +117,8 @@ DSH_DEPLOY_BRANCH=main .agents/skills/dsh-deploy/scripts/update.sh   # 临时换
 
 ## 相关脚本
 
-- `install.sh` —— 首次部署 / 手动切换（npm↔source）/ 轮换密钥
+- `install.sh` —— 首次部署 / 手动切换（npm↔source）/ 轮换密钥；`--mode npm` 会拒绝
+  source 启动器（见上）
 - `start.sh` —— 加载并启动 agent（幂等）
 - `stop.sh` —— 停止并卸载 job（保留 plist，`launchctl bootout`）
 - `restart.sh` —— 热重启（`launchctl kickstart -k`）
@@ -125,5 +141,8 @@ cd ~/IDE/ai-agent/deepseek-harness
 git pull --ff-only                                  # 在 blunt/release，工作区干净
 pnpm install --frozen-lockfile
 pnpm run build:native-system && pnpm run build:lib && pnpm run build:web
+# 装 dsh 命令（update.sh 的第 [4/5] 步）
+printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' \
+  "$(command -v node)" "$PWD/apps/cli/lib/bin.js" > ~/bin/dsh && chmod 755 ~/bin/dsh
 launchctl kickstart -k gui/$UID/ai.deepseek.harness.web
 ```

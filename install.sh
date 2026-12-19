@@ -86,6 +86,16 @@ case "$mode" in
       fi
     fi
     dsh_bin="$(readlink -f "$dsh_bin" 2>/dev/null || echo "$dsh_bin")"
+    # update.sh 会把构建产物装成 <dir>/dsh 的 sh 启动器放到 PATH 前面。npm 模式要求
+    # dsh 是 node 入口（ProgramArguments 会用 node 执行它），拿 sh 脚本当 JS 跑会静默
+    # 起不来，所以这里明确拒绝并指向 source 模式。
+    if head -1 "$dsh_bin" 2>/dev/null | grep -q '^#!/bin/sh' \
+      && grep -q 'source-mode dsh launcher' "$dsh_bin" 2>/dev/null; then
+      echo "fatal: 'dsh' on PATH is the source-mode launcher from update.sh ($dsh_bin)." >&2
+      echo "       npm mode needs the npm package entry. Either use --mode source," >&2
+      echo "       or run npm mode from a shell whose PATH does not include that launcher." >&2
+      exit 64
+    fi
     working_dir="$HOME"
     echo "mode: npm (dsh = $dsh_bin)"
     ;;
