@@ -184,7 +184,11 @@ token_code="000"
 # 每轮：等服务响应 → 只取 PRE_LOG_LINES 之后的新 token → 带 cookie jar 验证它。
 # token 页先 303 并写登录 cookie，重定向后的 `/` 才 200；curl 不共享 jar 时下一个
 # 请求仍是 401，所以 -c/-b 必须指向同一个临时文件。
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+#
+# 超时 90 轮 × 1s：启动 URL 由 web-app 的 startup handoff 在完整 Loader 树结算之后
+# 才打印（packages/bundle/web-app/src/index.ts 的 announceReady），本机 rc.4 实测
+# 47s。等待必须覆盖它，否则“无 token”只是等得太短。
+for _ in $(seq 1 90); do
   sleep 1
   code="$(curl -s -o /dev/null -w "%{http_code}" "http://$INH_HOST:$INH_PORT/" 2>/dev/null || echo 000)"
   launch_url="$(tail -n "+$((PRE_LOG_LINES + 1))" "$LOG_DIR/out.log" 2>/dev/null \
